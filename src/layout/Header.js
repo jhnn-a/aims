@@ -31,8 +31,8 @@ function Header({ user, onLogout }) {
     <header className={`header ${isDarkMode ? "dark" : ""}`}>
       <div className="header-left">
         <img
-          src={require("./joii.png")}
-          alt="JOII Logo"
+          src="/workstreamph-logo.png"
+          alt="WorkstreamPH logo"
           className="header-logo"
         />
         <span className={`header-title ${isDarkMode ? "dark" : ""}`}>

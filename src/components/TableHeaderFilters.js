@@ -42,7 +42,7 @@ export const TextFilter = ({
         ...style,
       }}
       onFocus={(e) => {
-        e.target.style.borderColor = "#3b82f6";
+        e.target.style.borderColor = "var(--ws-blue-action)";
         e.target.style.boxShadow = "0 0 0 1px rgba(59, 130, 246, 0.1)";
         e.target.style.background = isDarkMode ? "#1f2937" : "#ffffff";
       }}
@@ -89,7 +89,7 @@ export const DropdownFilter = ({
         ...style,
       }}
       onFocus={(e) => {
-        e.target.style.borderColor = "#3b82f6";
+        e.target.style.borderColor = "var(--ws-blue-action)";
         e.target.style.boxShadow = "0 0 0 1px rgba(59, 130, 246, 0.1)";
         e.target.style.background = isDarkMode ? "#1f2937" : "#ffffff";
       }}
@@ -144,7 +144,7 @@ export const DateFilter = ({
         ...style,
       }}
       onFocus={(e) => {
-        e.target.style.borderColor = "#3b82f6";
+        e.target.style.borderColor = "var(--ws-blue-action)";
         e.target.style.boxShadow = "0 0 0 1px rgba(59, 130, 246, 0.1)";
         e.target.style.background = isDarkMode ? "#1f2937" : "#ffffff";
       }}

@@ -42,6 +42,7 @@ function Sidebar({ user }) {
           <li key={link.to} className="sidebar-list-item">
             <Link
               to={link.to}
+              title={link.label}
               className={`sidebar-link ${
                 location.pathname === link.to ? "active" : ""
               } ${isDarkMode ? "dark" : ""}`}
@@ -63,7 +64,7 @@ function Sidebar({ user }) {
           onMouseEnter={() => setShowCredits(true)}
           onMouseLeave={() => setShowCredits(false)}
         >
-          <span className="sidebar-brand">AIMS</span> ©{" "}
+          <span className="sidebar-brand">WorkstreamPH</span> AIMS ©{" "}
           {new Date().getFullYear()}
           {showCredits && (
             <div

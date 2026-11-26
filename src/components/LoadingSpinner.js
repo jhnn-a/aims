@@ -2,7 +2,7 @@ import React from "react";
 
 const LoadingSpinner = ({
   size = "medium",
-  color = "#2563eb",
+  color = "#147fa8",
   text = "Loading...",
   showText = true,
   fullPage = false,
@@ -67,7 +67,7 @@ const LoadingSpinner = ({
           result[3],
           16
         )}`
-      : "37, 99, 235"; // Default blue RGB
+      : "20, 127, 168"; // Default WorkstreamPH blue RGB
   }
 
   // Inject CSS animations
@@ -117,7 +117,7 @@ const LoadingSpinner = ({
 export const TableLoadingSpinner = ({ text = "Loading data..." }) => (
   <LoadingSpinner
     size="medium"
-    color="#2563eb"
+    color="#147fa8"
     text={text}
     showText={true}
     backgroundColor="rgba(248, 250, 252, 0.8)"
@@ -127,7 +127,7 @@ export const TableLoadingSpinner = ({ text = "Loading data..." }) => (
 export const FullPageLoadingSpinner = ({ text = "Loading..." }) => (
   <LoadingSpinner
     size="large"
-    color="#2563eb"
+    color="#147fa8"
     text={text}
     showText={true}
     fullPage={true}

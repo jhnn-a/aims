@@ -44,6 +44,11 @@ const normalizeDeviceType = (deviceType) => {
   return deviceType.trim().toUpperCase(); // Normalize to uppercase for consistency
 };
 
+const getClientDisplayName = (name) =>
+  typeof name === "string" && name.trim().toLowerCase() === "joii philippines"
+    ? "WorkstreamPH"
+    : name;
+
 // Helper function to get proper display name for device types with special capitalization rules
 const getDeviceTypeDisplayName = (deviceType) => {
   if (!deviceType || typeof deviceType !== "string") return "Unknown";
@@ -1047,9 +1052,8 @@ function Dashboard() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          fontFamily:
-            'Maax, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-          background: isDarkMode ? "#111827" : "#f9f9f9",
+          fontFamily: "var(--ws-font)",
+          background: "var(--ws-page)",
         }}
       >
         <LoadingSpinner />
@@ -1192,10 +1196,9 @@ function Dashboard() {
           width: "100%",
           height: "100%",
           boxSizing: "border-box",
-          fontFamily:
-            'Maax, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+          fontFamily: "var(--ws-font)",
           overflowY: "auto",
-          background: isDarkMode ? "#111827" : "#f9f9f9",
+          background: "var(--ws-page)",
           position: "relative",
         }}
       >
@@ -1205,7 +1208,7 @@ function Dashboard() {
             style={{
               fontSize: 32,
               fontWeight: 800,
-              color: "#2563eb",
+              color: "var(--ws-blue-action)",
               margin: "0 0 8px 0",
             }}
           >
@@ -1224,6 +1227,7 @@ function Dashboard() {
 
         {/* Core Metrics Cards */}
         <div
+          className="dashboard-kpi-grid"
           style={{
             display: "grid",
             gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
@@ -1250,7 +1254,7 @@ function Dashboard() {
             >
               Active Employees
             </div>
-            <div style={{ fontSize: 32, fontWeight: 800, color: "#2563eb" }}>
+            <div style={{ fontSize: 32, fontWeight: 800, color: "var(--ws-blue-action)" }}>
               {employeeCount}
             </div>
           </div>
@@ -1274,7 +1278,7 @@ function Dashboard() {
             >
               Total Devices
             </div>
-            <div style={{ fontSize: 32, fontWeight: 800, color: "#2563eb" }}>
+            <div style={{ fontSize: 32, fontWeight: 800, color: "var(--ws-blue-action)" }}>
               {deviceCount}
             </div>
           </div>
@@ -1298,7 +1302,7 @@ function Dashboard() {
             >
               Total Clients
             </div>
-            <div style={{ fontSize: 32, fontWeight: 800, color: "#2563eb" }}>
+            <div style={{ fontSize: 32, fontWeight: 800, color: "var(--ws-blue-action)" }}>
               {clientCount}
             </div>
           </div>
@@ -1346,7 +1350,7 @@ function Dashboard() {
             >
               Assets Deployed
             </div>
-            <div style={{ fontSize: 32, fontWeight: 800, color: "#f59e0b" }}>
+            <div style={{ fontSize: 32, fontWeight: 800, color: "var(--ws-orange)" }}>
               {deployedCount}
             </div>
           </div>
@@ -2023,7 +2027,7 @@ function Dashboard() {
                       const name = c.client;
                       return (
                         <option key={name} value={name}>
-                          {name}
+                          {getClientDisplayName(name)}
                         </option>
                       );
                     })}
@@ -2904,7 +2908,7 @@ function Dashboard() {
                           fontWeight: 500,
                         }}
                       >
-                        {client.clientName}
+                        {getClientDisplayName(client.clientName)}
                       </td>
                       <td
                         style={{

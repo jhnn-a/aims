@@ -17,7 +17,7 @@ const ThemeToggle = ({ isDarkMode, onToggle }) => {
         outline: "none",
       }}
       onMouseEnter={(e) => {
-        e.target.style.backgroundColor = isDarkMode ? "#374151" : "#f3f4f6";
+        e.target.style.backgroundColor = isDarkMode ? "#1a3a49" : "#eef6f9";
       }}
       onMouseLeave={(e) => {
         e.target.style.backgroundColor = "transparent";
@@ -34,7 +34,7 @@ const ThemeToggle = ({ isDarkMode, onToggle }) => {
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
           style={{
-            color: "#f59e0b",
+            color: "#c9822b",
             pointerEvents: "none", // 👈 makes SVG non-interactive, clicks pass through
           }}
         >
@@ -56,7 +56,7 @@ const ThemeToggle = ({ isDarkMode, onToggle }) => {
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
           style={{
-            color: "#f59e0b",
+            color: "#c9822b",
             pointerEvents: "none", // 👈 same here
           }}
         >

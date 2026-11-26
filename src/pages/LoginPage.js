@@ -55,60 +55,84 @@ function LoginPage({ onLogin, error }) {
   };
 
   return (
-    <div
-      className="login-container"
-      style={{
-        minHeight: "100vh",
-        background:
-          "#233037 url('/Joii_Background.png') center center/cover no-repeat",
-      }}
-    >
-      <form onSubmit={handleSubmit} className="login-form">
-        <img
-          src={require("../layout/joii_black.png")}
-          alt="JOII Logo"
-          className="login-logo"
-          onClick={() =>
-            (window.location.href = "https://joii.org/workstream/")
-          }
-        />
-        <div className="login-title">Assets & Inventory Management System</div>
-        <input
-          id="email"
-          type="email"
-          value={email}
-          onChange={handleEmailChange}
-          onFocus={() => setLocalError("")}
-          placeholder="Email address"
-          className="login-input"
-        />
-        <div className="login-password-wrapper">
-          <input
-            id="password"
-            type={showPassword ? "text" : "password"}
-            value={password}
-            onChange={handlePasswordChange}
-            onFocus={() => setLocalError("")}
-            placeholder="Password"
-            className="login-input"
-            style={{ paddingRight: 40, marginBottom: 0 }}
-          />
-          <span
-            onClick={() => setShowPassword((prev) => !prev)}
-            className={`login-show-password${showPassword ? " active" : ""}`}
-            aria-label={showPassword ? "Hide password" : "Show password"}
+    <main className="login-container">
+      <div className="login-shell">
+        <section className="login-brand-panel">
+          <a
+            className="login-brand-link"
+            href="https://workstreamph.com/"
+            aria-label="Visit the WorkstreamPH website"
           >
-            {"\u{1F441}"}
-          </span>
-        </div>
-        {(localError || error) && (
-          <div className="login-error">{localError || error}</div>
-        )}
-        <button type="submit" className="login-button">
-          Continue
-        </button>
-      </form>
-    </div>
+            <img
+              src="/workstreamph-logo.png"
+              alt="WorkstreamPH"
+              className="login-brand-logo"
+            />
+          </a>
+          <div className="login-brand-copy">
+            <p className="login-brand-eyebrow">Assets &amp; operations</p>
+            <h2>Keep your operations moving.</h2>
+            <p>
+              A clear view of your people, equipment, and inventory - all in
+              one place.
+            </p>
+          </div>
+          <div className="login-brand-footer">
+            WorkstreamPH | Internal operations
+          </div>
+        </section>
+
+        <form onSubmit={handleSubmit} className="login-form">
+          <p className="login-eyebrow">WorkstreamPH operations</p>
+          <h1 className="login-title">Welcome back</h1>
+          <p className="login-subtitle">
+            Sign in to access your asset and inventory workspace.
+          </p>
+          <label className="login-label" htmlFor="email">
+            Email address
+          </label>
+          <input
+            id="email"
+            type="email"
+            value={email}
+            onChange={handleEmailChange}
+            onFocus={() => setLocalError("")}
+            placeholder="Email address"
+            className="login-input"
+          />
+          <label className="login-label" htmlFor="password">
+            Password
+          </label>
+          <div className="login-password-wrapper">
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={handlePasswordChange}
+              onFocus={() => setLocalError("")}
+              placeholder="Password"
+              className="login-input"
+              style={{ paddingRight: 40, marginBottom: 0 }}
+            />
+            <span
+              onClick={() => setShowPassword((prev) => !prev)}
+              className={`login-show-password${showPassword ? " active" : ""}`}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {"\u{1F441}"}
+            </span>
+          </div>
+          {(localError || error) && (
+            <div className="login-error" role="alert">
+              {localError || error}
+            </div>
+          )}
+          <button type="submit" className="login-button">
+            Continue
+          </button>
+        </form>
+      </div>
+    </main>
   );
 }
 

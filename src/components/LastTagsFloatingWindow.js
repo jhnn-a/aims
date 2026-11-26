@@ -135,7 +135,7 @@ const LastTagsFloatingWindow = () => {
           justifyContent: "space-between",
           alignItems: "center",
           padding: "12px 16px",
-          background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+          background: "linear-gradient(135deg, var(--ws-navy) 0%, var(--ws-blue) 100%)",
           borderRadius: "10px 10px 0 0",
           cursor: isDragging ? "grabbing" : "grab",
           userSelect: "none",
@@ -280,7 +280,7 @@ const LastTagsFloatingWindow = () => {
                     <span
                       style={{
                         background:
-                          "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                          "linear-gradient(135deg, var(--ws-navy) 0%, var(--ws-blue) 100%)",
                         color: "#fff",
                         padding: "3px 8px",
                         borderRadius: "6px",
