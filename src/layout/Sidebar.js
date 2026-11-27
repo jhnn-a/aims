@@ -33,7 +33,11 @@ function Sidebar({ user }) {
       icon: <MdAdminPanelSettings size={22} />,
     },
     { to: "/user-logs", label: "User Logs", icon: <MdHistory size={22} /> },
-  ];
+  ].filter(
+    (link) =>
+      user?.role === "admin" ||
+      !["/user-management", "/user-logs"].includes(link.to)
+  );
 
   return (
     <nav className={`sidebar-nav ${isDarkMode ? "dark" : ""}`}>

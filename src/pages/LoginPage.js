@@ -1,18 +1,20 @@
 import { useState, useEffect } from "react";
 import {
-  getFirestore,
-  collection,
-  getDocs,
-  query,
-  where,
-} from "firebase/firestore";
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+} from "firebase/auth";
+import { auth, authPersistenceReady } from "../utils/firebase";
 import "./LoginPage.css";
 
-function LoginPage({ onLogin, error }) {
+function LoginPage({ error, clearError }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState(error);
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     setLocalError(error);
@@ -21,37 +23,78 @@ function LoginPage({ onLogin, error }) {
   const handleEmailChange = (e) => {
     setEmail(e.target.value);
     setLocalError("");
+    setNotice("");
+    clearError?.();
   };
 
   const handlePasswordChange = (e) => {
     setPassword(e.target.value);
     setLocalError("");
+    setNotice("");
+    clearError?.();
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLocalError("");
+    setNotice("");
+    clearError?.();
     try {
-      const db = getFirestore();
-      const usersRef = collection(db, "users");
-      const q = query(usersRef, where("email", "==", email));
-      const snapshot = await getDocs(q);
-      if (!snapshot.empty) {
-        const userDoc = snapshot.docs[0];
-        const userData = userDoc.data();
-        console.log("Fetched user data:", userData); // Debug log
-        if (userData.password === password) {
-          onLogin(userData, userDoc.id);
-        } else {
-          setLocalError("Invalid email or password.");
+      await authPersistenceReady;
+      const credential = await signInWithEmailAndPassword(
+        auth,
+        email.trim(),
+        password
+      );
+      await reload(credential.user);
+
+      if (!credential.user.emailVerified) {
+        try {
+          await sendEmailVerification(credential.user);
+          setNotice(
+            "A verification email was sent. Verify your email, then sign in again."
+          );
+        } catch (verificationError) {
+          setLocalError(
+            "We could not send a verification email. Please try again later."
+          );
+        } finally {
+          await signOut(auth);
         }
-      } else {
-        setLocalError("Invalid email or password.");
       }
     } catch (err) {
-      setLocalError("Login error: " + err.message);
-      console.error("Firestore login error:", err);
+      if (
+        err.code === "auth/invalid-credential" ||
+        err.code === "auth/user-not-found" ||
+        err.code === "auth/wrong-password" ||
+        err.code === "auth/invalid-email"
+      ) {
+        setLocalError("Invalid email or password.");
+      } else if (err.code === "auth/user-disabled") {
+        setLocalError("This account is disabled. Contact an administrator.");
+      } else {
+        setLocalError("Unable to sign in right now. Please try again.");
+      }
     }
+  };
+
+  const handlePasswordReset = async () => {
+    setLocalError("");
+    setNotice("");
+    if (!email.trim()) {
+      setLocalError("Enter your email address to request a password reset.");
+      return;
+    }
+
+    try {
+      await authPersistenceReady;
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (resetError) {
+      // Keep the response generic so account existence is not disclosed.
+    }
+    setNotice(
+      "If an account exists for that email, password reset instructions will be sent."
+    );
   };
 
   return (
@@ -130,6 +173,18 @@ function LoginPage({ onLogin, error }) {
           <button type="submit" className="login-button">
             Continue
           </button>
+          <button
+            type="button"
+            onClick={handlePasswordReset}
+            className="login-reset-link"
+          >
+            Forgot password?
+          </button>
+          {notice && (
+            <div className="login-notice" role="status">
+              {notice}
+            </div>
+          )}
         </form>
       </div>
     </main>

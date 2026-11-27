@@ -1,6 +1,13 @@
-# Getting Started with Create React App
+# Getting Started
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+The React frontend and Express API are served by one Express process. Firebase
+Authentication and Firestore remain hosted by Google Firebase.
+
+## Authentication documentation
+
+- [Authentication and login flow](./AUTHENTICATION.md)
+- [Firebase Auth session behavior](./AUTH_PERSISTENCE.md)
+- [Legacy account migration](./AUTH_MIGRATION.md)
 
 ## Available Scripts
 
@@ -8,11 +15,10 @@ In the project directory, you can run:
 
 ### `npm start`
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
-
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+Builds the React frontend and starts the application at
+[http://localhost:3001](http://localhost:3001). The frontend and API share this
+origin; the API is available at `/api/...` and administrative routes at
+`/api/admin/...`. Set `PORT` to override the default port.
 
 ### `npm test`
 
@@ -21,8 +27,8 @@ See the section about [running tests](https://facebook.github.io/create-react-ap
 
 ### `npm run build`
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Builds the React frontend for production into the `build` folder. This is also
+run automatically by `npm start`.
 
 The build is minified and the filenames include the hashes.\
 Your app is ready to be deployed!

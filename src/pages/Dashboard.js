@@ -5,10 +5,10 @@ import { getAllClients } from "../services/clientService";
 import { exportDashboardToExcel } from "../utils/exportDashboardToExcel";
 import LoadingSpinner from "../components/LoadingSpinner";
 import { useCurrentUser } from "../CurrentUserContext";
+import { adminApiRequest } from "../services/adminApiClient";
 import { useTheme } from "../context/ThemeContext";
 import {
   collection,
-  getDocs,
   onSnapshot,
   query,
   orderBy,
@@ -474,10 +474,8 @@ function Dashboard() {
         getAllClients(),
       ]);
 
-      // Fetch total admins from users collection
-      const usersSnapshot = await getDocs(collection(db, "users"));
-      const totalAdminsCount = usersSnapshot.size;
-      setTotalAdmins(totalAdminsCount);
+      const { count } = await adminApiRequest("/metrics/admin-count");
+      setTotalAdmins(count);
 
       // Filter to only count active employees (not resigned and not entities)
       const activeEmployees = employees.filter(
@@ -978,6 +976,16 @@ function Dashboard() {
 
   // Separate useEffect for real-time user logs listener
   useEffect(() => {
+    if (currentUser?.role !== "admin") {
+      setSystemHistory([
+        {
+          event: "Recent activity is available to administrators.",
+          date: formatShortDate(new Date().toISOString()),
+        },
+      ]);
+      return undefined;
+    }
+
     const logsCollection = collection(db, "userLogs");
     const logsQuery = query(
       logsCollection,
@@ -1040,7 +1048,7 @@ function Dashboard() {
 
     // Cleanup listener on unmount
     return () => unsubscribe();
-  }, []); // No dependencies needed for user logs
+  }, [currentUser?.role]); // No dependencies needed for user logs
 
   if (loading) {
     return (

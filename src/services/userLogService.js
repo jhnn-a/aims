@@ -14,10 +14,30 @@ import {
   doc,
   writeBatch,
 } from "firebase/firestore";
-import { db } from "../utils/firebase";
+import { auth, db } from "../utils/firebase";
 
 const LOGS_COLLECTION = "userLogs";
 const LOG_RETENTION_DAYS = 30;
+const sensitiveFieldPattern =
+  /(password|passphrase|token|secret|credential|salt|hash|reset.*(link|url)|oobcode)/i;
+
+const sanitizeAffectedData = (value) => {
+  if (Array.isArray(value)) {
+    return value.map(sanitizeAffectedData);
+  }
+  if (!value || typeof value !== "object" || value instanceof Date) {
+    return value;
+  }
+  if (typeof value.toDate === "function") {
+    return value;
+  }
+  return Object.entries(value).reduce((sanitized, [key, nestedValue]) => {
+    if (!sensitiveFieldPattern.test(key)) {
+      sanitized[key] = sanitizeAffectedData(nestedValue);
+    }
+    return sanitized;
+  }, {});
+};
 
 // === ACTION TYPES ===
 export const ACTION_TYPES = {
@@ -90,14 +110,20 @@ export const createUserLog = async (
   affectedData = {}
 ) => {
   try {
+    const authenticatedUserId = auth.currentUser?.uid;
+    if (!authenticatedUserId) {
+      throw new Error("An authenticated user is required to create an audit log.");
+    }
+    const actorId =
+      userId === authenticatedUserId ? userId : authenticatedUserId;
     const logEntry = {
-      userId: userId || "system",
+      userId: actorId,
       userName: userName || "System",
-      userEmail: userEmail || "system@aims.local",
+      userEmail: auth.currentUser.email || userEmail || "",
       actionType,
       description,
       affectedData: {
-        ...affectedData,
+        ...sanitizeAffectedData(affectedData),
         // Ensure we don't store sensitive data
         timestamp: Timestamp.now(),
       },
@@ -109,7 +135,7 @@ export const createUserLog = async (
     console.log("User log created:", docRef.id);
     return docRef.id;
   } catch (error) {
-    console.error("Error creating user log:", error);
+    console.error("Unable to create user activity log.");
     throw error;
   }
 };

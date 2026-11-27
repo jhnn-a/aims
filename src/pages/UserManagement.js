@@ -1,59 +1,16 @@
 // UserManagement.js
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useCurrentUser } from "../CurrentUserContext";
-import {
-  getFirestore,
-  collection,
-  getDocs,
-  addDoc,
-  deleteDoc,
-  doc,
-  setDoc,
-} from "firebase/firestore";
-import LoadingSpinner, {
-  TableLoadingSpinner,
-} from "../components/LoadingSpinner";
-// Import theme context for dark mode
+import { sendPasswordResetEmail } from "firebase/auth";
+import { auth } from "../utils/firebase";
+import { adminApiRequest } from "../services/adminApiClient";
+import { TableLoadingSpinner } from "../components/LoadingSpinner";
 import { useTheme } from "../context/ThemeContext";
-import { createUserLog, ACTION_TYPES } from "../services/userLogService"; // User logging service
+import { FiKey } from "react-icons/fi";
 
 function UserManagement() {
   const { currentUser } = useCurrentUser();
   const { isDarkMode } = useTheme();
-  // Bulk delete handler
-  const handleBulkDelete = async () => {
-    if (checkedRows.length === 0) return;
-    setBulkDeleteModal({ open: true, count: checkedRows.length });
-  };
-
-  const confirmBulkDelete = async () => {
-    const deletedCount = bulkDeleteModal.count;
-    const usersToDelete = users.filter((u) => checkedRows.includes(u.uid));
-
-    setBulkDeleteModal({ open: false, count: 0 });
-    setUsersLoading(true);
-    try {
-      const db = getFirestore();
-      for (const uid of checkedRows) {
-        await deleteDoc(doc(db, "users", uid));
-      }
-      setUsers((prev) => prev.filter((u) => !checkedRows.includes(u.uid)));
-      setCheckedRows([]);
-
-      // Show snackbar with undo functionality
-      setSnackbar({
-        open: true,
-        message: `${deletedCount} user(s) deleted from the database.`,
-        type: "success",
-        undoAction: "bulkDeleteUsers",
-        undoData: usersToDelete,
-      });
-    } catch (err) {
-      setStatus("Error deleting users: " + err.message);
-      console.error("Firestore bulk delete error:", err);
-    }
-    setUsersLoading(false);
-  };
   const [showModal, setShowModal] = useState(false);
   const [snackbar, setSnackbar] = useState({
     open: false,
@@ -64,14 +21,7 @@ function UserManagement() {
   });
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [rePassword, setRePassword] = useState("");
   const [editModal, setEditModal] = useState({ open: false, user: null });
-  const [editUsername, setEditUsername] = useState("");
-  const [editEmail, setEditEmail] = useState("");
-  const [editPassword, setEditPassword] = useState("");
-  const [editShowPassword, setEditShowPassword] = useState(false);
   const [deleteConfirmModal, setDeleteConfirmModal] = useState({
     open: false,
     uid: null,
@@ -105,7 +55,8 @@ function UserManagement() {
     () =>
       users.filter(
         (u) =>
-          u.email.toLowerCase().includes(search.toLowerCase()) ||
+          (u.email || "").toLowerCase().includes(search.toLowerCase()) ||
+          (u.username || "").toLowerCase().includes(search.toLowerCase()) ||
           (u.uid && String(u.uid).toLowerCase().includes(search.toLowerCase()))
       ),
     [users, search]
@@ -170,25 +121,25 @@ function UserManagement() {
     return () => document.removeEventListener("mousedown", handleClick);
   }, [actionMenu.open]);
 
-  useEffect(() => {
-    const fetchUsers = async () => {
-      setUsersLoading(true);
-      try {
-        const db = getFirestore();
-        const usersCol = collection(db, "users");
-        const snapshot = await getDocs(usersCol);
-        const usersList = snapshot.docs.map((doc) => ({
-          uid: doc.id,
-          ...doc.data(),
-        }));
-        setUsers(usersList);
-      } catch (e) {
-        setUsers([]);
-      }
-      setUsersLoading(false);
-    };
-    fetchUsers();
+  const refreshUsers = useCallback(async () => {
+    const response = await adminApiRequest("/admin/users");
+    setUsers(response.users);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    setUsersLoading(true);
+    refreshUsers()
+      .catch((error) => {
+        if (active) setStatus(error.message);
+      })
+      .finally(() => {
+        if (active) setUsersLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshUsers]);
 
   const handleCreateUser = async (e) => {
     e.preventDefault();
@@ -197,67 +148,40 @@ function UserManagement() {
       setStatus("Username is required.");
       return;
     }
-    if (password !== rePassword) {
-      setStatus("Passwords do not match.");
-      return;
-    }
     setLoading(true);
     try {
-      const db = getFirestore();
-      const docRef = await addDoc(collection(db, "users"), {
-        username,
-        email,
-        password,
-        createdAt: new Date().toISOString(),
+      const response = await adminApiRequest("/admin/users", {
+        method: "POST",
+        body: JSON.stringify({
+          username: username.trim(),
+          email: email.trim(),
+        }),
       });
-
-      const createdUserData = {
-        uid: docRef.id,
-        username,
-        email,
-        password,
-        createdAt: new Date().toISOString(),
-      };
+      let passwordSetupEmailSent = true;
+      try {
+        await sendPasswordResetEmail(auth, response.user.email);
+      } catch (emailError) {
+        passwordSetupEmailSent = false;
+      }
 
       setUsername("");
       setEmail("");
-      setPassword("");
-      setRePassword("");
       setShowModal(false);
-
-      // Log to User Logs
-      await createUserLog(
-        currentUser?.uid,
-        currentUser?.username || currentUser?.email,
-        currentUser?.email,
-        ACTION_TYPES.USER_CREATE,
-        `Created new user ${username} (${email})`,
-        {
-          newUserEmail: email,
-          newUsername: username,
-        }
-      );
-
       setSnackbar({
         open: true,
-        message: "Account created successfully!",
-        type: "success",
-        undoAction: "deleteUser",
-        undoData: createdUserData,
+        message: passwordSetupEmailSent
+          ? "Account created and password setup email sent."
+          : "Account created, but the password setup email failed. Use Reset Password to retry.",
+        type: passwordSetupEmailSent ? "success" : "error",
+        undoAction: "disableUser",
+        undoData: response.user,
       });
-      // Refresh users list
-      const usersCol = collection(db, "users");
-      const snapshot = await getDocs(usersCol);
-      const usersList = snapshot.docs.map((doc) => ({
-        uid: doc.id,
-        ...doc.data(),
-      }));
-      setUsers(usersList);
-    } catch (err) {
-      setStatus("Error adding user: " + err.message);
-      console.error("Firestore add error:", err);
+      await refreshUsers();
+    } catch (error) {
+      setStatus(error.message);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleEditUser = async (e) => {
@@ -267,61 +191,45 @@ function UserManagement() {
       setStatus("Username is required.");
       return;
     }
-    if (editPassword !== "" && editPassword !== rePassword) {
-      setStatus("Passwords do not match.");
+    if (editModal.user?.legacy) {
+      setStatus("This legacy account must be migrated before it can be edited.");
       return;
     }
     setLoading(true);
     try {
-      const db = getFirestore();
-      const userRef = doc(db, "users", editModal.user.uid);
-      // Use updateDoc from Firestore
-      const { updateDoc } = await import("firebase/firestore");
-      await updateDoc(userRef, {
-        username: editModal.user.username,
-        email: editModal.user.email,
-        ...(editPassword !== "" ? { password: editPassword } : {}),
-      });
-
-      // Log to User Logs
-      await createUserLog(
-        currentUser?.uid,
-        currentUser?.username || currentUser?.email,
-        currentUser?.email,
-        ACTION_TYPES.USER_UPDATE,
-        `Updated user ${editModal.user.username} (${editModal.user.email})`,
+      await adminApiRequest(
+        `/admin/users/${encodeURIComponent(editModal.user.uid)}`,
         {
-          updatedUserEmail: editModal.user.email,
-          updatedUsername: editModal.user.username,
-          passwordChanged: editPassword !== "",
+          method: "PATCH",
+          body: JSON.stringify({
+            username: editModal.user.username.trim(),
+            email: editModal.user.email.trim(),
+            role: editModal.user.role,
+          }),
         }
       );
-
       setEditModal({ open: false, user: null });
       setSnackbar({
         open: true,
-        message: "User updated successfully!",
+        message: "User updated successfully.",
         type: "success",
         undoAction: null,
         undoData: null,
       });
-      // Refresh users list
-      const usersCol = collection(db, "users");
-      const snapshot = await getDocs(usersCol);
-      const usersList = snapshot.docs.map((doc) => ({
-        uid: doc.id,
-        ...doc.data(),
-      }));
-      setUsers(usersList);
-    } catch (err) {
-      setStatus("Error updating user: " + err.message);
-      console.error("Firestore update error:", err);
+      await refreshUsers();
+    } catch (error) {
+      setStatus(error.message);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleDeleteUser = async (uid) => {
     const user = users.find((u) => u.uid === uid);
+    if (!user || user.legacy) {
+      setStatus("This legacy account must be migrated before it can be managed.");
+      return;
+    }
     setDeleteConfirmModal({
       open: true,
       uid: uid,
@@ -336,38 +244,103 @@ function UserManagement() {
     setDeleteConfirmModal({ open: false, uid: null, username: "" });
     setUsersLoading(true);
     try {
-      const db = getFirestore();
-      await deleteDoc(doc(db, "users", uid));
-      setUsers((prev) => prev.filter((u) => u.uid !== uid));
-
-      // Log to User Logs
-      await createUserLog(
-        currentUser?.uid,
-        currentUser?.username || currentUser?.email,
-        currentUser?.email,
-        ACTION_TYPES.USER_DELETE,
-        `Deleted user ${
-          userToDelete?.username || userToDelete?.email || "Unknown"
-        }`,
-        {
-          deletedUserEmail: userToDelete?.email,
-          deletedUsername: userToDelete?.username,
-        }
-      );
-
-      // Show snackbar with undo functionality
+      await adminApiRequest(`/admin/users/${encodeURIComponent(uid)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "inactive" }),
+      });
       setSnackbar({
         open: true,
-        message: "1 user deleted from the database.",
+        message: "Account disabled. You can restore it from Undo.",
         type: "success",
-        undoAction: "deleteUser",
+        undoAction: "restoreUser",
         undoData: userToDelete,
       });
-    } catch (err) {
-      setStatus("Error deleting user: " + err.message);
-      console.error("Firestore delete error:", err);
+      await refreshUsers();
+    } catch (error) {
+      setStatus(error.message);
+    } finally {
+      setUsersLoading(false);
     }
-    setUsersLoading(false);
+  };
+
+  const handleBulkDelete = async () => {
+    const selectedUsers = users.filter(
+      (user) => checkedRows.includes(user.uid) && !user.legacy
+    );
+    if (selectedUsers.length === 0) return;
+    setBulkDeleteModal({ open: true, count: selectedUsers.length });
+  };
+
+  const confirmBulkDelete = async () => {
+    const usersToDisable = users.filter(
+      (user) => checkedRows.includes(user.uid) && !user.legacy
+    );
+    setBulkDeleteModal({ open: false, count: 0 });
+    setUsersLoading(true);
+    try {
+      for (const user of usersToDisable) {
+        await adminApiRequest(`/admin/users/${encodeURIComponent(user.uid)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: "inactive" }),
+        });
+      }
+      setCheckedRows([]);
+      setSnackbar({
+        open: true,
+        message: `${usersToDisable.length} account(s) disabled.`,
+        type: "success",
+        undoAction: "restoreUsers",
+        undoData: usersToDisable,
+      });
+      await refreshUsers();
+    } catch (error) {
+      setStatus(error.message);
+      await refreshUsers();
+    } finally {
+      setUsersLoading(false);
+    }
+  };
+
+  const handlePasswordReset = async (user) => {
+    if (!user || user.legacy) {
+      setStatus("This legacy account must be migrated before password setup.");
+      return;
+    }
+    try {
+      const response = await adminApiRequest(
+        `/admin/users/${encodeURIComponent(user.uid)}/password-reset`,
+        { method: "POST" }
+      );
+      await sendPasswordResetEmail(auth, response.email);
+      setSnackbar({
+        open: true,
+        message: "Password reset instructions were sent.",
+        type: "success",
+        undoAction: null,
+        undoData: null,
+      });
+    } catch (error) {
+      setStatus(error.message);
+    }
+  };
+
+  const handleRestoreUser = async (user) => {
+    try {
+      await adminApiRequest(
+        `/admin/users/${encodeURIComponent(user.uid)}/restore`,
+        { method: "POST" }
+      );
+      setSnackbar({
+        open: true,
+        message: "Account restored successfully.",
+        type: "success",
+        undoAction: null,
+        undoData: null,
+      });
+      await refreshUsers();
+    } catch (error) {
+      setStatus(error.message);
+    }
   };
 
   // Auto-dismiss snackbar after 8 seconds
@@ -392,34 +365,26 @@ function UserManagement() {
 
     setUsersLoading(true);
     try {
-      const db = getFirestore();
-
-      if (snackbar.undoAction === "deleteUser") {
-        // Undo single user deletion by restoring the user
-        await setDoc(doc(db, "users", snackbar.undoData.uid), {
-          username: snackbar.undoData.username,
-          email: snackbar.undoData.email,
-          password: snackbar.undoData.password,
-          isAdmin: snackbar.undoData.isAdmin || false,
-          createdAt: snackbar.undoData.createdAt,
-          updatedAt: new Date(),
-        });
-        // Add the restored user back to the users state
-        setUsers((prev) => [...prev, snackbar.undoData]);
-      } else if (snackbar.undoAction === "bulkDeleteUsers") {
-        // Undo bulk delete by restoring all deleted users
+      if (snackbar.undoAction === "disableUser") {
+        await adminApiRequest(
+          `/admin/users/${encodeURIComponent(snackbar.undoData.uid)}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ status: "inactive" }),
+          }
+        );
+      } else if (snackbar.undoAction === "restoreUser") {
+        await adminApiRequest(
+          `/admin/users/${encodeURIComponent(snackbar.undoData.uid)}/restore`,
+          { method: "POST" }
+        );
+      } else if (snackbar.undoAction === "restoreUsers") {
         for (const user of snackbar.undoData) {
-          await setDoc(doc(db, "users", user.uid), {
-            username: user.username,
-            email: user.email,
-            password: user.password,
-            isAdmin: user.isAdmin || false,
-            createdAt: user.createdAt,
-            updatedAt: new Date(),
-          });
+          await adminApiRequest(
+            `/admin/users/${encodeURIComponent(user.uid)}/restore`,
+            { method: "POST" }
+          );
         }
-        // Add the restored users back to the users state
-        setUsers((prev) => [...prev, ...snackbar.undoData]);
       }
 
       setSnackbar({
@@ -429,17 +394,9 @@ function UserManagement() {
         undoAction: null,
         undoData: null,
       });
-
-      // Refresh users list
-      const usersCol = collection(db, "users");
-      const snapshot = await getDocs(usersCol);
-      const usersList = snapshot.docs.map((doc) => ({
-        uid: doc.id,
-        ...doc.data(),
-      }));
-      setUsers(usersList);
-    } catch (err) {
-      console.error("Undo error:", err);
+      await refreshUsers();
+    } catch (error) {
+      setStatus(error.message);
     }
     setUsersLoading(false);
   };
@@ -1036,7 +993,7 @@ function UserManagement() {
                                 : "1px solid #d1d5db",
                             }}
                           >
-                            {isCurrentUser ? (
+                            {isCurrentUser || u.legacy ? (
                               <span
                                 style={{
                                   color: "#A0AEC0",
@@ -1074,7 +1031,22 @@ function UserManagement() {
                               whiteSpace: "nowrap",
                             }}
                           >
-                            {u.username || "-"}
+                            <div>{u.username || "-"}</div>
+                            <div
+                              style={{
+                                color: u.legacy
+                                  ? "#b45309"
+                                  : isDarkMode
+                                  ? "#9ca3af"
+                                  : "#64748b",
+                                fontSize: "11px",
+                                marginTop: 3,
+                              }}
+                            >
+                              {u.legacy
+                                ? "Legacy · migration required"
+                                : `${u.role} · ${u.status}`}
+                            </div>
                           </td>
                           <td
                             style={{
@@ -1131,22 +1103,19 @@ function UserManagement() {
                                 type="button"
                                 onClick={() => {
                                   setEditModal({ open: true, user: u });
-                                  setEditUsername(u.username || "");
-                                  setEditEmail(u.email || "");
-                                  setEditPassword("");
-                                  setEditShowPassword(false);
                                 }}
+                                disabled={u.legacy}
                                 style={{
                                   background: "transparent",
                                   border: "none",
-                                  cursor: "pointer",
+                                  cursor: u.legacy ? "not-allowed" : "pointer",
                                   padding: "6px",
                                   borderRadius: "4px",
                                   display: "flex",
                                   alignItems: "center",
                                   justifyContent: "center",
                                   transition: "background 0.2s",
-                                  color: "#059669",
+                                  color: u.legacy ? "#9ca3af" : "#059669",
                                 }}
                                 onMouseEnter={(e) => {
                                   e.target.style.background = "transparent";
@@ -1171,8 +1140,47 @@ function UserManagement() {
                                 </svg>
                               </button>
 
-                              {/* Delete Button */}
-                              {!isCurrentUser && (
+                              <button
+                                type="button"
+                                onClick={() => handlePasswordReset(u)}
+                                disabled={u.legacy || u.status !== "active"}
+                                style={{
+                                  background: "transparent",
+                                  border: "none",
+                                  cursor:
+                                    u.legacy || u.status !== "active"
+                                      ? "not-allowed"
+                                      : "pointer",
+                                  padding: "6px",
+                                  color:
+                                    u.legacy || u.status !== "active"
+                                      ? "#9ca3af"
+                                      : "#2563eb",
+                                }}
+                                title="Send password reset email"
+                                aria-label={`Send password reset email to ${u.email}`}
+                              >
+                                <FiKey size={16} />
+                              </button>
+
+                              {!isCurrentUser && !u.legacy && (
+                                u.status === "inactive" ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRestoreUser(u)}
+                                    style={{
+                                      background: "none",
+                                      border: "none",
+                                      cursor: "pointer",
+                                      padding: "6px",
+                                      color: "#059669",
+                                    }}
+                                    title="Restore user"
+                                    aria-label={`Restore ${u.email}`}
+                                  >
+                                    Restore
+                                  </button>
+                                ) : (
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteUser(u.uid)}
@@ -1210,6 +1218,7 @@ function UserManagement() {
                                     <path d="m19,6v14a2,2 0 0,1 -2,2H7a2,2 0 0,1 -2,-2V6m3,0V4a2,2 0 0,1 2,-2h4a2,2 0 0,1 2,2v2" />
                                   </svg>
                                 </button>
+                                )
                               )}
                             </div>
                           </td>
@@ -1673,112 +1682,6 @@ function UserManagement() {
                     }}
                   />
                 </div>
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "6px",
-                  }}
-                >
-                  <label
-                    style={{
-                      fontWeight: 500,
-                      color: isDarkMode ? "#f3f4f6" : "#222e3a",
-                      fontSize: 13,
-                      fontFamily:
-                        "Maax, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-                    }}
-                  >
-                    Password
-                  </label>
-                  <input
-                    type="password"
-                    placeholder="Password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    style={{
-                      width: "100%",
-                      fontSize: 13,
-                      padding: "8px 12px",
-                      borderRadius: 5,
-                      border: isDarkMode
-                        ? "1.2px solid #4b5563"
-                        : "1.2px solid #cbd5e1",
-                      background: isDarkMode ? "#374151" : "#f1f5f9",
-                      color: isDarkMode ? "#f3f4f6" : "#222e3a",
-                      height: "38px",
-                      boxSizing: "border-box",
-                      fontFamily:
-                        "Maax, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-                      outline: "none",
-                      transition: "border-color 0.2s, box-shadow 0.2s",
-                    }}
-                    onFocus={(e) => {
-                      e.target.style.borderColor = "#2563eb";
-                      e.target.style.boxShadow =
-                        "0 0 0 3px rgba(37, 99, 235, 0.1)";
-                    }}
-                    onBlur={(e) => {
-                      e.target.style.borderColor = isDarkMode
-                        ? "#4b5563"
-                        : "#cbd5e1";
-                      e.target.style.boxShadow = "none";
-                    }}
-                  />
-                </div>
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "6px",
-                  }}
-                >
-                  <label
-                    style={{
-                      fontWeight: 500,
-                      color: isDarkMode ? "#f3f4f6" : "#222e3a",
-                      fontSize: 13,
-                      fontFamily:
-                        "Maax, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-                    }}
-                  >
-                    Confirm Password
-                  </label>
-                  <input
-                    type="password"
-                    placeholder="Re-enter Password"
-                    value={rePassword}
-                    onChange={(e) => setRePassword(e.target.value)}
-                    required
-                    style={{
-                      width: "100%",
-                      fontSize: 13,
-                      padding: "8px 12px",
-                      borderRadius: 5,
-                      border: isDarkMode
-                        ? "1.2px solid #4b5563"
-                        : "1.2px solid #cbd5e1",
-                      background: isDarkMode ? "#374151" : "#f1f5f9",
-                      color: isDarkMode ? "#f3f4f6" : "#222e3a",
-                      height: "38px",
-                      boxSizing: "border-box",
-                      fontFamily:
-                        "Maax, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-                      outline: "none",
-                      transition: "border-color 0.2s, box-shadow 0.2s",
-                    }}
-                    onFocus={(e) => {
-                      e.target.style.borderColor = "#2563eb";
-                      e.target.style.boxShadow =
-                        "0 0 0 3px rgba(37, 99, 235, 0.1)";
-                    }}
-                    onBlur={(e) => {
-                      e.target.style.borderColor = "#cbd5e1";
-                      e.target.style.boxShadow = "none";
-                    }}
-                  />
-                </div>
                 <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
                   <button
                     type="submit"
@@ -2070,6 +1973,56 @@ function UserManagement() {
                       e.target.style.boxShadow = "none";
                     }}
                   />
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "6px",
+                  }}
+                >
+                  <label
+                    style={{
+                      fontWeight: 500,
+                      color: isDarkMode ? "#f3f4f6" : "#222e3a",
+                      fontSize: 13,
+                    }}
+                  >
+                    Role
+                  </label>
+                  <select
+                    value={editModal.user?.role || "viewer"}
+                    onChange={(e) =>
+                      setEditModal((prev) => ({
+                        ...prev,
+                        user: { ...prev.user, role: e.target.value },
+                      }))
+                    }
+                    disabled={
+                      editModal.user?.legacy ||
+                      editModal.user?.uid === currentUser?.uid
+                    }
+                    style={{
+                      width: "100%",
+                      height: "38px",
+                      padding: "8px 12px",
+                      borderRadius: 5,
+                      border: isDarkMode
+                        ? "1.2px solid #4b5563"
+                        : "1.2px solid #cbd5e1",
+                      background: isDarkMode ? "#374151" : "#f1f5f9",
+                      color: isDarkMode ? "#f3f4f6" : "#222e3a",
+                    }}
+                  >
+                    {editModal.user?.role &&
+                      !["viewer", "admin"].includes(editModal.user.role) && (
+                        <option value={editModal.user.role}>
+                          {editModal.user.role}
+                        </option>
+                      )}
+                    <option value="viewer">Viewer</option>
+                    <option value="admin">Admin</option>
+                  </select>
                 </div>
                 <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
                   <button

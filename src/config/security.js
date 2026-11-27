@@ -45,7 +45,6 @@ const securityConfig = {
   api: {
     enableHTTPS: true,
     useHelmet: true,
-    corsOrigins: ['http://localhost:3000', 'https://yourdomain.com'],
     maxRequestSize: '10mb',
     timeout: 30000, // 30 seconds
     enableCompression: true

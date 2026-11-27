@@ -1,0 +1,94 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email_verified == true;
+    }
+
+    function activeProfile() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('uid', '') == request.auth.uid
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('disabled', false) == false
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('active', true) != false
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isActive', true) != false
+        && (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', 'active') == 'active'
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', 'active') == 'enabled'
+        );
+    }
+
+    function isAdmin() {
+      return activeProfile()
+        && (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin'
+          || (
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == ''
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isAdmin', false) == true
+          )
+        );
+    }
+
+    match /users/{uid} {
+      allow read, write: if false;
+    }
+
+    match /userLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if activeProfile()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'userId',
+          'userName',
+          'userEmail',
+          'actionType',
+          'description',
+          'affectedData',
+          'timestamp',
+          'createdAt'
+        ]);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    match /devices/{documentId} {
+      allow read: if activeProfile();
+      allow write: if isAdmin();
+    }
+
+    match /employees/{documentId} {
+      allow read: if activeProfile();
+      allow write: if isAdmin();
+    }
+
+    match /clients/{documentId} {
+      allow read: if activeProfile();
+      allow write: if isAdmin();
+    }
+
+    match /InventoryUnits/{documentId} {
+      allow read: if activeProfile();
+      allow write: if isAdmin();
+    }
+
+    match /DeployedUnits/{documentId} {
+      allow read: if activeProfile();
+      allow write: if isAdmin();
+    }
+
+    match /otherAssets/{documentId} {
+      allow read: if activeProfile();
+      allow write: if isAdmin();
+    }
+
+    match /deviceHistory/{documentId} {
+      allow read: if activeProfile();
+      allow write: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -8,16 +8,22 @@ import "./Header.css";
 function Header({ user, onLogout }) {
   const navigate = useNavigate();
   const [showConfirm, setShowConfirm] = React.useState(false);
+  const [logoutError, setLogoutError] = React.useState("");
   const { isDarkMode, toggleDarkMode } = useTheme();
 
   const handleLogoutClick = useCallback(() => {
     setShowConfirm(true);
   }, []);
 
-  const confirmLogout = useCallback(() => {
-    setShowConfirm(false);
+  const confirmLogout = useCallback(async () => {
     if (typeof onLogout === "function") {
-      onLogout();
+      try {
+        await onLogout();
+        setLogoutError("");
+        setShowConfirm(false);
+      } catch (error) {
+        setLogoutError("Sign-out could not be completed. Please try again.");
+      }
     } else {
       navigate("/login");
     }
@@ -58,6 +64,11 @@ function Header({ user, onLogout }) {
         <div className="logout-overlay">
           <div className={`logout-modal ${isDarkMode ? "dark" : ""}`}>
             <div className="logout-title">Are you sure you want to logout?</div>
+            {logoutError && (
+              <div role="alert" className="logout-error">
+                {logoutError}
+              </div>
+            )}
 
             <div className="logout-actions">
               <button className="logout-confirm" onClick={confirmLogout}>

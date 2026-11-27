@@ -1,23 +1,43 @@
 const admin = require("firebase-admin");
+const { normalizeRole } = require("../services/profile-utils");
 
 module.exports = async function verifyAdmin(req, res, next) {
-  const header = req.headers.authorization;
-
-  if (!header?.startsWith("Bearer ")) {
-    return res.status(401).json({ error: "Missing token" });
+  if (!req.user) {
+    return res.status(401).json({
+      error: "Authentication required.",
+      code: "AUTH_REQUIRED",
+    });
   }
 
   try {
-    const token = header.split(" ")[1];
-    const decoded = await admin.auth().verifyIdToken(token);
+    const profile =
+      req.profile ||
+      (
+        await admin
+          .firestore()
+          .collection("users")
+          .doc(req.user.uid)
+          .get()
+      ).data();
 
-    if (decoded.role !== "admin") {
-      return res.status(403).json({ error: "Admins only" });
+    if (
+      !profile ||
+      profile.uid !== req.user.uid ||
+      normalizeRole(profile) !== "admin"
+    ) {
+      return res.status(403).json({
+        error: "Administrator access required.",
+        code: "ADMIN_REQUIRED",
+      });
     }
 
-    req.user = decoded;
+    req.profile = profile;
     next();
-  } catch (err) {
-    return res.status(401).json({ error: "Invalid token" });
+  } catch (error) {
+    console.error("[AUTH_ERROR] Administrator authorization failed.");
+    return res.status(503).json({
+      error: "Authorization is temporarily unavailable.",
+      code: "AUTH_SERVICE_UNAVAILABLE",
+    });
   }
 };
